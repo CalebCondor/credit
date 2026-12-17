@@ -1,6 +1,6 @@
 import type {
-  CreditHealthBand,
-  DataOrigin,
+  DocumentSourceType,
+  ExtractionMethod,
   ObligationStatus,
   SbsClassification,
 } from "@/types/credit";
@@ -16,9 +16,9 @@ export function formatCurrency(amount: number, currency = "PEN"): string {
 }
 
 export function formatDatePE(value: string | Date | null | undefined): string {
-  if (!value) return "No disponible";
+  if (!value) return "No informada";
   const date = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(date.getTime())) return "No disponible";
+  if (Number.isNaN(date.getTime())) return "No informada";
   return new Intl.DateTimeFormat("es-PE", {
     year: "numeric",
     month: "short",
@@ -29,9 +29,9 @@ export function formatDatePE(value: string | Date | null | undefined): string {
 export function formatDateTimePE(
   value: string | Date | null | undefined
 ): string {
-  if (!value) return "No disponible";
+  if (!value) return "No informada";
   const date = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(date.getTime())) return "No disponible";
+  if (Number.isNaN(date.getTime())) return "No informada";
   return new Intl.DateTimeFormat("es-PE", {
     year: "numeric",
     month: "short",
@@ -112,75 +112,100 @@ export const SBS_CLASSIFICATION_META: Record<
     severityOrder: 4,
   },
   SIN_CALIFICACION: {
-    code: "-",
-    label: "Sin calificación",
+    code: "—",
+    label: "No informada en documento",
     shortLabel: "Sin calif.",
-    daysRange: "N/A",
+    daysRange: "No informado",
     badgeClass: "bg-slate-100 text-slate-700 border-slate-200",
     hex: "#64748b",
     severityOrder: -1,
   },
 };
 
-export const HEALTH_BAND_META: Record<
-  CreditHealthBand,
-  { label: string; badgeClass: string; barClass: string }
+export const DOCUMENT_SOURCE_META: Record<
+  DocumentSourceType,
+  {
+    label: string;
+    shortLabel: string;
+    badgeClass: string;
+    priority: number;
+  }
 > = {
-  EXCELENTE: {
-    label: "Salud Crediticia Excelente",
+  SBS: {
+    label: "Reporte de Deudas SBS",
+    shortLabel: "SBS",
+    badgeClass: "bg-blue-50 text-blue-800 border-blue-200",
+    priority: 100,
+  },
+  BANK_STATEMENT: {
+    label: "Estado de Cuenta Bancario",
+    shortLabel: "Estado de Cuenta",
     badgeClass: "bg-emerald-50 text-emerald-800 border-emerald-200",
-    barClass: "bg-emerald-600",
+    priority: 90,
   },
-  BUENA: {
-    label: "Salud Crediticia Buena",
+  LOAN_CARD_REPORT: {
+    label: "Reporte de Préstamo / Tarjeta",
+    shortLabel: "Préstamo / Tarjeta",
     badgeClass: "bg-teal-50 text-teal-800 border-teal-200",
-    barClass: "bg-teal-600",
+    priority: 85,
   },
-  MODERADA: {
-    label: "Atención Preventiva",
-    badgeClass: "bg-amber-50 text-amber-800 border-amber-200",
-    barClass: "bg-amber-500",
+  EQUIFAX_INFOCORP: {
+    label: "Reporte Equifax / Infocorp",
+    shortLabel: "Equifax / Infocorp",
+    badgeClass: "bg-violet-50 text-violet-800 border-violet-200",
+    priority: 80,
   },
-  RIESGO_ALTO: {
-    label: "Riesgo Crediticio Alto",
-    badgeClass: "bg-orange-50 text-orange-800 border-orange-200",
-    barClass: "bg-orange-600",
+  SENTINEL: {
+    label: "Reporte Sentinel",
+    shortLabel: "Sentinel",
+    badgeClass: "bg-indigo-50 text-indigo-800 border-indigo-200",
+    priority: 78,
   },
-  CRITICA: {
-    label: "Situación Crediticia Crítica",
-    badgeClass: "bg-red-50 text-red-800 border-red-200",
-    barClass: "bg-red-600",
-  },
-  SIN_DATOS: {
-    label: "Sin Información Reportada",
+  OTHER_FINANCIAL: {
+    label: "Otro Documento Financiero",
+    shortLabel: "Otro Documento",
     badgeClass: "bg-slate-100 text-slate-700 border-slate-200",
-    barClass: "bg-slate-400",
+    priority: 60,
   },
 };
 
-export const DATA_ORIGIN_META: Record<
-  DataOrigin,
+export const OBLIGATION_STATUS_META: Record<
+  ObligationStatus,
   { label: string; badgeClass: string }
 > = {
-  OFFICIAL: {
-    label: "Fuente Oficial",
-    badgeClass: "bg-blue-50 text-blue-800 border-blue-200",
+  VIGENTE: {
+    label: "Vigente",
+    badgeClass: "bg-emerald-50 text-emerald-800 border-emerald-200",
   },
-  PRIVATE: {
-    label: "Central Privada",
-    badgeClass: "bg-violet-50 text-violet-800 border-violet-200",
+  VENCIDO: {
+    label: "Vencido",
+    badgeClass: "bg-rose-50 text-rose-800 border-rose-200",
   },
-  HISTORICAL: {
-    label: "Histórico",
+  REFINANCIADO: {
+    label: "Refinanciado",
+    badgeClass: "bg-amber-50 text-amber-800 border-amber-200",
+  },
+  JUDICIAL: {
+    label: "Cobranza Judicial",
+    badgeClass: "bg-red-100 text-red-900 border-red-300",
+  },
+  CASTIGADO: {
+    label: "Castigado",
+    badgeClass: "bg-red-100 text-red-900 border-red-300",
+  },
+  CANCELADO: {
+    label: "Cancelado",
     badgeClass: "bg-slate-100 text-slate-700 border-slate-200",
+  },
+  NO_DETERMINADO: {
+    label: "No determinado",
+    badgeClass: "bg-slate-50 text-slate-600 border-slate-300",
   },
 };
 
-export const OBLIGATION_STATUS_LABELS: Record<ObligationStatus, string> = {
-  VIGENTE: "Vigente",
-  VENCIDO: "Vencido",
-  REFINANCIADO: "Refinanciado",
-  JUDICIAL: "Cobranza Judicial",
-  CASTIGADO: "Castigado",
-  CANCELADO: "Cancelado",
+export const EXTRACTION_METHOD_LABELS: Record<ExtractionMethod, string> = {
+  PDF_TEXT: "Extracción PDF",
+  IMAGE_OCR: "OCR Imagen",
+  COPIED_TEXT: "Texto pegado",
+  MANUAL_FORM: "Registro manual",
 };

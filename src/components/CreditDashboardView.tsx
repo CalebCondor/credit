@@ -5,7 +5,7 @@ import {
   ArrowUpRight,
   Building2,
   CalendarClock,
-  CheckCircle2,
+  FileCheck2,
   GitCompareArrows,
   Info,
   Layers,
@@ -13,109 +13,78 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import {
-  DATA_ORIGIN_META,
+  DOCUMENT_SOURCE_META,
   formatCurrency,
   formatDatePE,
-  formatDateTimePE,
-  HEALTH_BAND_META,
-  OBLIGATION_STATUS_LABELS,
+  OBLIGATION_STATUS_META,
   SBS_CLASSIFICATION_META,
 } from "@/lib/format";
-import type {
-  ConsolidatedReportDetail,
-  PeriodComparison,
-  PeriodEvolutionPoint,
-} from "@/types/credit";
+import type { PersonalDashboardBundle } from "@/types/credit";
 import { DashboardCharts } from "./DashboardCharts";
 
 interface CreditDashboardViewProps {
-  report: ConsolidatedReportDetail;
-  evolution: PeriodEvolutionPoint[];
-  comparison: PeriodComparison | null;
+  bundle: PersonalDashboardBundle;
 }
 
-export function CreditDashboardView({
-  report,
-  evolution,
-  comparison,
-}: CreditDashboardViewProps) {
-  const sbsMeta = SBS_CLASSIFICATION_META[report.worstSbsClassification];
-  const healthMeta = HEALTH_BAND_META[report.healthBand];
+export function CreditDashboardView({ bundle }: CreditDashboardViewProps) {
+  const sbsMeta = SBS_CLASSIFICATION_META[bundle.worstSbsClassification];
 
   return (
     <div className="space-y-6">
-      {/* Encabezado del Informe + Indicador de Salud Crediticia */}
+      {/* Encabezado objetivo del historial personal */}
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-mono font-semibold text-slate-800">
-                DNI {report.dniMasked}
+                DNI {bundle.dniMasked}
               </span>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700">
-                Periodo {report.reportPeriod}
-              </span>
+              {bundle.latestReportPeriod && (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700">
+                  Último periodo: {bundle.latestReportPeriod}
+                </span>
+              )}
               <span
                 className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${sbsMeta.badgeClass}`}
               >
-                SBS {sbsMeta.code}: {sbsMeta.label}
+                Calificación SBS: {sbsMeta.label}
               </span>
             </div>
 
             <h1 className="text-xl font-semibold text-slate-900 tracking-tight">
-              {report.holderFullName ?? "Informe Crediticio Consolidado"}
+              {bundle.holderFullName ?? "Mi Historial Crediticio Consolidado"}
             </h1>
 
             <p className="text-xs text-slate-500">
-              Generado el {formatDateTimePE(report.generatedAt)} · Última actualización de fuente:{" "}
-              <strong>{formatDateTimePE(report.lastSourceUpdate)}</strong> ·{" "}
-              {report.deduplicatedCount} registro(s) duplicado(s) depurado(s)
+              Consolidado exclusivamente desde{" "}
+              <strong>{bundle.documentsCount} documento(s) importado(s)</strong> ·{" "}
+              {bundle.deduplicatedCount} registro(s) duplicado(s) evitado(s) · Sin datos estimados ni inventados.
             </p>
-            {report.summaryMessage && (
-              <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 max-w-3xl">
-                {report.summaryMessage}
-              </p>
-            )}
           </div>
 
-          {/* Indicador de salud crediticia */}
-          <div className="w-full lg:w-80 rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2.5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                Salud Crediticia
-              </span>
-              <span className="text-2xl font-bold tabular-nums text-slate-900">
-                {report.healthBand === "SIN_DATOS"
-                  ? "—"
-                  : `${report.healthScore}/100`}
-              </span>
-            </div>
-            <div className="h-2.5 w-full rounded-full bg-slate-200 overflow-hidden">
-              <div
-                className={`h-full rounded-full transition-all ${healthMeta.barClass}`}
-                style={{
-                  width: `${report.healthBand === "SIN_DATOS" ? 0 : report.healthScore}%`,
-                }}
-              />
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <span
-                className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-semibold ${healthMeta.badgeClass}`}
-              >
-                {healthMeta.label}
-              </span>
-              <span className="text-[11px] text-slate-500">
-                Atraso máx.: {report.maxDaysOverdue}d
-              </span>
-            </div>
+          <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs space-y-1">
+            <p className="font-semibold text-slate-800">
+              Resumen de verificación documental
+            </p>
+            <p className="text-slate-600">
+              Entidades detectadas: <strong>{bundle.entitiesCount}</strong>
+            </p>
+            <p className="text-slate-600">
+              Días máx. de atraso reportados:{" "}
+              <strong>
+                {bundle.maxDaysOverdue !== null
+                  ? `${bundle.maxDaysOverdue} días`
+                  : "No informado"}
+              </strong>
+            </p>
           </div>
         </div>
       </div>
 
-      {/* Alertas de morosidad y estado */}
-      {report.alerts.length > 0 && (
+      {/* Alertas objetivas */}
+      {bundle.alerts.length > 0 && (
         <div className="space-y-2.5">
-          {report.alerts.map((alert, index) => {
+          {bundle.alerts.map((alert, idx) => {
             const styles =
               alert.severity === "CRITICAL"
                 ? "border-red-200 bg-red-50 text-red-950"
@@ -128,10 +97,9 @@ export function CreditDashboardView({
                 : alert.severity === "WARNING"
                   ? AlertTriangle
                   : Info;
-
             return (
               <div
-                key={index}
+                key={idx}
                 className={`rounded-xl border px-4 py-3 flex items-start gap-3 ${styles}`}
               >
                 <Icon className="h-4 w-4 shrink-0 mt-0.5" />
@@ -145,68 +113,75 @@ export function CreditDashboardView({
         </div>
       )}
 
-      {/* Resumen financiero (KPIs consolidados sin duplicación) */}
+      {/* KPIs consolidados */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <KpiCard
           title="Deuda total consolidada"
-          value={formatCurrency(report.totalDebt, report.currency)}
-          subtitle={`Líneas no utilizadas: ${formatCurrency(report.availableCreditLines, report.currency)}`}
+          value={formatCurrency(bundle.totalDebt, bundle.currency)}
+          subtitle={
+            bundle.availableCreditLines !== null
+              ? `Líneas no utilizadas: ${formatCurrency(bundle.availableCreditLines)}`
+              : "Líneas no utilizadas: no informadas"
+          }
           icon={<Scale className="h-4 w-4 text-slate-600" />}
         />
         <KpiCard
-          title="Deuda vencida"
-          value={formatCurrency(report.overdueDebt, report.currency)}
-          subtitle={`Días máx. de atraso: ${report.maxDaysOverdue} días`}
-          highlight={report.overdueDebt > 0 ? "danger" : "ok"}
+          title="Deudas vencidas"
+          value={formatCurrency(bundle.overdueDebt, bundle.currency)}
+          subtitle={
+            bundle.refinancedDebt > 0
+              ? `Refinanciada: ${formatCurrency(bundle.refinancedDebt)}`
+              : "Solo montos vencidos explícitos"
+          }
+          highlight={bundle.overdueDebt > 0 ? "danger" : "ok"}
           icon={<AlertTriangle className="h-4 w-4 text-rose-600" />}
         />
         <KpiCard
-          title="Deuda refinanciada"
-          value={formatCurrency(report.refinancedDebt, report.currency)}
-          subtitle={`Entidades reportantes: ${report.entitiesCount}`}
-          icon={<Building2 className="h-4 w-4 text-amber-600" />}
+          title="Créditos activos / cancelados"
+          value={`${bundle.activeCreditsCount} / ${bundle.closedCreditsCount}`}
+          subtitle={
+            bundle.undeterminedCreditsCount > 0
+              ? `+ ${bundle.undeterminedCreditsCount} con estado no determinado`
+              : "Todos con estado documentado"
+          }
+          icon={<Layers className="h-4 w-4 text-emerald-600" />}
         />
         <KpiCard
-          title="Créditos activos / cancelados"
-          value={`${report.activeCreditsCount} / ${report.closedCreditsCount}`}
-          subtitle={`Discrepancias detectadas: ${report.discrepanciesCount}`}
-          icon={<Layers className="h-4 w-4 text-emerald-600" />}
+          title="Entidades y diferencias"
+          value={`${bundle.entitiesCount} entidad(es)`}
+          subtitle={`${bundle.discrepancies.length} diferencia(s) entre reportes`}
+          icon={<Building2 className="h-4 w-4 text-blue-600" />}
         />
       </div>
 
       {/* Comparación entre periodos */}
-      {comparison && (
+      {bundle.comparison && (
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
           <div className="flex items-center gap-2 mb-3">
             <GitCompareArrows className="h-4 w-4 text-slate-700" />
             <h2 className="text-sm font-semibold text-slate-900">
-              Comparación entre periodos ({comparison.previousPeriod} →{" "}
-              {comparison.currentPeriod})
+              Comparación entre periodos ({bundle.comparison.previousPeriod} →{" "}
+              {bundle.comparison.currentPeriod})
             </h2>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
             <DeltaTile
               label="Variación de deuda total"
-              value={formatCurrency(comparison.totalDebtDelta)}
-              pct={comparison.totalDebtDeltaPct}
+              value={formatCurrency(bundle.comparison.totalDebtDelta)}
+              pct={bundle.comparison.totalDebtDeltaPct}
               inverseGood
             />
             <DeltaTile
-              label="Variación deuda vencida"
-              value={formatCurrency(comparison.overdueDebtDelta)}
-              rawDelta={comparison.overdueDebtDelta}
+              label="Variación de deuda vencida"
+              value={formatCurrency(bundle.comparison.overdueDebtDelta)}
+              rawDelta={bundle.comparison.overdueDebtDelta}
               inverseGood
             />
             <DeltaTile
               label="Cambio en créditos activos"
-              value={`${comparison.activeCreditsDelta > 0 ? "+" : ""}${comparison.activeCreditsDelta}`}
-              rawDelta={comparison.activeCreditsDelta}
+              value={`${bundle.comparison.activeCreditsDelta > 0 ? "+" : ""}${bundle.comparison.activeCreditsDelta}`}
+              rawDelta={bundle.comparison.activeCreditsDelta}
               inverseGood
-            />
-            <DeltaTile
-              label="Variación salud crediticia"
-              value={`${comparison.healthScoreDelta > 0 ? "+" : ""}${comparison.healthScoreDelta} pts`}
-              rawDelta={comparison.healthScoreDelta}
             />
           </div>
         </div>
@@ -214,102 +189,83 @@ export function CreditDashboardView({
 
       {/* Gráficos Recharts */}
       <DashboardCharts
-        obligations={report.obligations}
-        evolution={evolution}
-        activeCreditsCount={report.activeCreditsCount}
-        closedCreditsCount={report.closedCreditsCount}
+        obligations={bundle.obligations}
+        evolution={bundle.evolution}
+        activeCreditsCount={bundle.activeCreditsCount}
+        closedCreditsCount={bundle.closedCreditsCount}
+        undeterminedCreditsCount={bundle.undeterminedCreditsCount}
       />
 
-      {/* Escalas y estado de fuentes consultadas (procedencia) */}
+      {/* Calificación crediticia y actualización por proveedor/documento */}
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
         <div>
           <h2 className="text-sm font-semibold text-slate-900">
-            Fuentes consultadas, procedencia y escalas nativas
+            Calificación crediticia y fecha de actualización por fuente
           </h2>
           <p className="text-xs text-slate-500">
-            Se respeta la clasificación y escala propia de cada proveedor diferenciando origen oficial, privado e histórico.
+            Respeta la escala y fecha de emisión original de cada reporte importado.
           </p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-          {report.snapshots.map((snap) => {
-            const originMeta = DATA_ORIGIN_META[snap.dataOrigin];
+          {bundle.providerRatings.map((card) => {
+            const sourceMeta = DOCUMENT_SOURCE_META[card.sourceType];
+            const worstMeta = SBS_CLASSIFICATION_META[card.worstSbsInDocument];
             return (
               <div
-                key={snap.id}
-                className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-2"
+                key={card.documentId}
+                className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-2 text-xs"
               >
                 <div className="flex items-start justify-between gap-2">
-                  <p className="text-xs font-semibold text-slate-900">
-                    {snap.providerName}
+                  <p className="font-semibold text-slate-900 truncate">
+                    {card.sourceLabel}
                   </p>
                   <span
-                    className={`shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full border ${originMeta.badgeClass}`}
+                    className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${sourceMeta.badgeClass}`}
                   >
-                    {originMeta.label}
+                    {sourceMeta.shortLabel}
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-slate-500">Estado:</span>
-                  <span
-                    className={`font-semibold ${
-                      snap.status === "SUCCESS"
-                        ? "text-emerald-700"
-                        : snap.status === "NOT_CONFIGURED"
-                          ? "text-amber-700"
-                          : "text-rose-700"
-                    }`}
-                  >
-                    {snap.status}
-                  </span>
-                </div>
+                <p className="text-[11px] font-mono text-slate-500 truncate">
+                  {card.fileName}
+                </p>
 
-                {snap.providerScaleLabel && (
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="text-slate-500">Escala:</span>
+                <div className="space-y-1 pt-1 text-[11px]">
+                  <div className="flex justify-between gap-2">
+                    <span className="text-slate-500">Periodo / Emisión:</span>
                     <span className="font-medium text-slate-800">
-                      {snap.providerScaleLabel}
+                      {card.reportPeriod} · {formatDatePE(card.documentIssuedAt)}
                     </span>
                   </div>
-                )}
-
-                {(snap.providerScoreRaw || snap.providerRatingRaw) && (
-                  <div className="flex items-center justify-between text-[11px]">
+                  <div className="flex justify-between gap-2">
                     <span className="text-slate-500">Score / Calificación:</span>
                     <span className="font-semibold text-slate-900">
-                      {[snap.providerScoreRaw, snap.providerRatingRaw]
+                      {[card.providerScoreRaw, card.providerRatingRaw]
                         .filter(Boolean)
-                        .join(" · ")}
+                        .join(" · ") || worstMeta.shortLabel}
                     </span>
                   </div>
-                )}
-
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-slate-500">Actualización:</span>
-                  <span className="text-slate-700">
-                    {formatDateTimePE(snap.sourceUpdatedAt)}
-                  </span>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-slate-500">Obligaciones:</span>
+                    <span className="font-medium text-slate-800">
+                      {card.obligationsCount}
+                    </span>
+                  </div>
                 </div>
-
-                {snap.errorMessage && (
-                  <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-md p-2">
-                    {snap.errorMessage}
-                  </p>
-                )}
               </div>
             );
           })}
         </div>
       </div>
 
-      {/* Panel de discrepancias detectadas por el motor de consolidación */}
-      {report.discrepancies.length > 0 && (
+      {/* Diferencias entre reportes */}
+      {bundle.discrepancies.length > 0 && (
         <div className="rounded-2xl border border-amber-200 bg-white p-5 shadow-xs space-y-3">
           <div className="flex items-center gap-2">
             <AlertTriangle className="h-4 w-4 text-amber-600" />
             <h2 className="text-sm font-semibold text-slate-900">
-              Discrepancias detectadas entre fuentes ({report.discrepancies.length})
+              Diferencias detectadas entre reportes ({bundle.discrepancies.length})
             </h2>
           </div>
           <div className="overflow-x-auto">
@@ -318,14 +274,14 @@ export function CreditDashboardView({
                 <tr>
                   <th className="px-3 py-2 text-left font-semibold">Entidad</th>
                   <th className="px-3 py-2 text-left font-semibold">Campo</th>
-                  <th className="px-3 py-2 text-left font-semibold">Fuente A</th>
-                  <th className="px-3 py-2 text-left font-semibold">Fuente B</th>
-                  <th className="px-3 py-2 text-left font-semibold">Resolución aplicada</th>
+                  <th className="px-3 py-2 text-left font-semibold">Documento A</th>
+                  <th className="px-3 py-2 text-left font-semibold">Documento B</th>
+                  <th className="px-3 py-2 text-left font-semibold">Nota de consolidación</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {report.discrepancies.map((disc, idx) => (
-                  <tr key={disc.id ?? idx}>
+                {bundle.discrepancies.map((disc, idx) => (
+                  <tr key={idx}>
                     <td className="px-3 py-2.5 font-medium text-slate-900">
                       {disc.entityName}
                     </td>
@@ -333,12 +289,20 @@ export function CreditDashboardView({
                       {disc.fieldName}
                     </td>
                     <td className="px-3 py-2.5">
-                      <span className="font-semibold">{disc.providerACode}:</span>{" "}
-                      {disc.providerAValue}
+                      <p className="font-semibold text-slate-800">
+                        {disc.sourceAValue}
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        {disc.sourceALabel} ({formatDatePE(disc.sourceADate)})
+                      </p>
                     </td>
                     <td className="px-3 py-2.5">
-                      <span className="font-semibold">{disc.providerBCode}:</span>{" "}
-                      {disc.providerBValue}
+                      <p className="font-semibold text-slate-800">
+                        {disc.sourceBValue}
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        {disc.sourceBLabel} ({formatDatePE(disc.sourceBDate)})
+                      </p>
                     </td>
                     <td className="px-3 py-2.5 text-slate-600">
                       {disc.resolutionNote}
@@ -351,164 +315,142 @@ export function CreditDashboardView({
         </div>
       )}
 
-      {/* Detalle completo de obligaciones */}
+      {/* Detalle completo de obligaciones con trazabilidad documental */}
       <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
         <div className="p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h2 className="text-sm font-semibold text-slate-900">
-              Detalle de obligaciones consolidadas ({report.obligations.length})
+              Detalle de obligaciones consolidadas ({bundle.obligations.length})
             </h2>
             <p className="text-xs text-slate-500">
-              Incluye procedencia por proveedor, clasificación SBS oficial, escala nativa e historial mensual de pagos.
+              Cada registro conserva su documento original, fecha de emisión y referencia exacta.
             </p>
           </div>
-          <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
+          <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-500">
             <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-            <span>Sin doble conteo entre centrales</span>
-          </div>
+            Sin doble conteo entre reportes
+          </span>
         </div>
 
-        {report.obligations.length === 0 ? (
-          <div className="p-10 text-center text-xs text-slate-500">
-            No existen obligaciones registradas en este informe consolidado.
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-full text-xs divide-y divide-slate-200">
-              <thead className="bg-slate-50 text-slate-600">
-                <tr>
-                  <th className="px-4 py-3 text-left font-semibold">Entidad y tipo</th>
-                  <th className="px-4 py-3 text-right font-semibold">Monto original</th>
-                  <th className="px-4 py-3 text-right font-semibold">Saldo pendiente</th>
-                  <th className="px-4 py-3 text-right font-semibold">Cuota mensual</th>
-                  <th className="px-4 py-3 text-left font-semibold">Estado / Fechas</th>
-                  <th className="px-4 py-3 text-left font-semibold">Calificación SBS</th>
-                  <th className="px-4 py-3 text-left font-semibold">Procedencia</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {report.obligations.map((ob) => {
-                  const obSbs = SBS_CLASSIFICATION_META[ob.sbsClassification];
-                  const origin = DATA_ORIGIN_META[ob.dataOrigin];
-                  return (
-                    <tr key={ob.id ?? ob.dedupKey} className="hover:bg-slate-50/70">
-                      <td className="px-4 py-3 align-top">
-                        <p className="font-semibold text-slate-900">
-                          {ob.entityName}
+        <div className="overflow-x-auto">
+          <table className="min-w-full text-xs divide-y divide-slate-200">
+            <thead className="bg-slate-50 text-slate-600">
+              <tr>
+                <th className="px-4 py-3 text-left font-semibold">Entidad y crédito</th>
+                <th className="px-4 py-3 text-right font-semibold">Saldo pendiente</th>
+                <th className="px-4 py-3 text-right font-semibold">Cuota / Original</th>
+                <th className="px-4 py-3 text-left font-semibold">Estado y atraso</th>
+                <th className="px-4 py-3 text-left font-semibold">Calificación</th>
+                <th className="px-4 py-3 text-left font-semibold">Fuente y referencia</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {bundle.obligations.map((ob) => {
+                const statusMeta = OBLIGATION_STATUS_META[ob.status];
+                const obSbs = SBS_CLASSIFICATION_META[ob.sbsClassification];
+                return (
+                  <tr key={ob.dedupKey} className="hover:bg-slate-50/70">
+                    <td className="px-4 py-3 align-top">
+                      <p className="font-semibold text-slate-900">
+                        {ob.entityName}
+                      </p>
+                      <p className="text-slate-500">{ob.creditType}</p>
+                      {ob.dueAt && (
+                        <p className="text-[11px] text-slate-400 flex items-center gap-1 mt-1">
+                          <CalendarClock className="h-3 w-3" />
+                          Venc.: {formatDatePE(ob.dueAt)}
                         </p>
-                        <p className="text-slate-500">{ob.creditType}</p>
-                        {ob.paymentHistory.length > 0 && (
-                          <div className="mt-2 flex flex-wrap gap-1">
-                            {ob.paymentHistory.slice(-6).map((h) => (
-                              <span
-                                key={`${h.period}-${h.sourceProviderCode}`}
-                                title={`${h.period}: ${h.paymentStatus} (${h.daysOverdue}d atraso)`}
-                                className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono border ${
-                                  SBS_CLASSIFICATION_META[h.sbsClassification]
-                                    .badgeClass
-                                }`}
-                              >
-                                {h.period.slice(2)}:{SBS_CLASSIFICATION_META[h.sbsClassification].code}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-right align-top tabular-nums text-slate-700">
-                        {ob.originalAmount !== null
-                          ? formatCurrency(ob.originalAmount, ob.currency)
-                          : "—"}
-                      </td>
-                      <td className="px-4 py-3 text-right align-top tabular-nums">
-                        <p className="font-semibold text-slate-900">
-                          {formatCurrency(ob.currentBalance, ob.currency)}
+                      )}
+                      {ob.paymentHistory.length > 0 && (
+                        <div className="mt-2 flex flex-wrap gap-1">
+                          {ob.paymentHistory.slice(-6).map((h, i) => (
+                            <span
+                              key={`${h.period}-${i}`}
+                              className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono border ${
+                                SBS_CLASSIFICATION_META[h.sbsClassification]
+                                  .badgeClass
+                              }`}
+                            >
+                              {h.period.slice(2)}:
+                              {SBS_CLASSIFICATION_META[h.sbsClassification].code}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-right align-top tabular-nums">
+                      <p className="font-semibold text-slate-900">
+                        {formatCurrency(ob.currentBalance, ob.currency)}
+                      </p>
+                      {ob.overdueAmount !== null && ob.overdueAmount > 0 && (
+                        <p className="text-[11px] text-rose-700 font-medium">
+                          Venc.: {formatCurrency(ob.overdueAmount, ob.currency)}
                         </p>
-                        {ob.overdueAmount > 0 && (
-                          <p className="text-[11px] text-rose-700 font-medium">
-                            Venc.: {formatCurrency(ob.overdueAmount, ob.currency)}
-                          </p>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-right align-top tabular-nums text-slate-700">
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-right align-top tabular-nums text-slate-600">
+                      <p>
+                        Cuota:{" "}
                         {ob.monthlyInstallment !== null
                           ? formatCurrency(ob.monthlyInstallment, ob.currency)
-                          : "—"}
-                      </td>
-                      <td className="px-4 py-3 align-top">
-                        <span className="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 font-medium text-slate-800">
-                          {OBLIGATION_STATUS_LABELS[ob.status]}
-                        </span>
-                        {ob.daysOverdue > 0 && (
-                          <span className="ml-1.5 text-rose-700 font-semibold">
-                            {ob.daysOverdue}d atraso
-                          </span>
-                        )}
-                        <div className="mt-1 text-[11px] text-slate-500 space-y-0.5">
-                          <p className="flex items-center gap-1">
-                            <CalendarClock className="h-3 w-3" />
-                            Inicio: {formatDatePE(ob.contractedAt)}
-                          </p>
-                          <p>Venc.: {formatDatePE(ob.dueAt)}</p>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 align-top">
-                        <span
-                          className={`inline-flex items-center rounded-md border px-2 py-0.5 font-semibold ${obSbs.badgeClass}`}
-                        >
-                          {obSbs.code} · {obSbs.shortLabel}
-                        </span>
-                        {ob.providerRatingRaw && (
-                          <p className="text-[11px] text-slate-500 mt-1">
-                            Proveedor: {ob.providerRatingRaw}
-                          </p>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 align-top">
-                        <span
-                          className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold ${origin.badgeClass}`}
-                        >
-                          {origin.label}
-                        </span>
-                        <p className="text-[11px] font-mono text-slate-600 mt-1">
-                          {ob.contributingProviders.join(", ")}
+                          : "No informada"}
+                      </p>
+                      <p className="text-[11px] text-slate-400">
+                        Orig.:{" "}
+                        {ob.originalAmount !== null
+                          ? formatCurrency(ob.originalAmount, ob.currency)
+                          : "No informado"}
+                      </p>
+                    </td>
+                    <td className="px-4 py-3 align-top">
+                      <span
+                        className={`inline-flex rounded-md border px-2 py-0.5 font-semibold ${statusMeta.badgeClass}`}
+                      >
+                        {statusMeta.label}
+                      </span>
+                      <p className="text-[11px] text-slate-500 mt-1">
+                        Atraso:{" "}
+                        {ob.daysOverdue !== null
+                          ? `${ob.daysOverdue} día(s)`
+                          : "No informado"}
+                      </p>
+                    </td>
+                    <td className="px-4 py-3 align-top">
+                      <span
+                        className={`inline-flex rounded-md border px-2 py-0.5 font-semibold ${obSbs.badgeClass}`}
+                      >
+                        {obSbs.code} · {obSbs.shortLabel}
+                      </span>
+                      {ob.providerRatingRaw && (
+                        <p className="text-[11px] text-slate-500 mt-1">
+                          Doc.: {ob.providerRatingRaw}
                         </p>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-
-      {/* Referencia de escalas oficiales SBS */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-        <div className="flex items-center gap-2 mb-3">
-          <CheckCircle2 className="h-4 w-4 text-slate-700" />
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
-            Referencia de Clasificación Crediticia Oficial (Resolución SBS N.° 11356-2008)
-          </h3>
-        </div>
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-          {(
-            ["NORMAL", "CPP", "DEFICIENTE", "DUDOSO", "PERDIDA"] as const
-          ).map((key) => {
-            const meta = SBS_CLASSIFICATION_META[key];
-            return (
-              <div
-                key={key}
-                className={`rounded-xl border p-3 ${meta.badgeClass}`}
-              >
-                <p className="text-xs font-bold">
-                  {meta.code} · {meta.shortLabel}
-                </p>
-                <p className="text-[11px] opacity-85 mt-0.5">
-                  Atraso consumo: {meta.daysRange}
-                </p>
-              </div>
-            );
-          })}
+                      )}
+                    </td>
+                    <td className="px-4 py-3 align-top space-y-1">
+                      <div className="flex items-center gap-1.5">
+                        <FileCheck2 className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+                        <span className="font-semibold text-slate-800">
+                          {ob.primarySourceLabel}
+                        </span>
+                      </div>
+                      <p className="text-[11px] font-mono text-slate-500">
+                        {ob.primaryReference}
+                      </p>
+                      <p className="text-[11px] text-slate-400">
+                        Emisión: {formatDatePE(ob.primaryDocumentDate)}
+                      </p>
+                      {ob.provenance.length > 1 && (
+                        <p className="text-[10px] font-semibold text-emerald-700">
+                          Confirmado en {ob.provenance.length} reportes (sin doble conteo)
+                        </p>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       </div>
     </div>

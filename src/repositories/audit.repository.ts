@@ -1,5 +1,5 @@
 import "server-only";
-import { query } from "@/lib/db";
+import { executeSql } from "@/lib/db";
 import { maskDni } from "@/lib/format";
 import type { AuditLogItem } from "@/types/credit";
 
@@ -14,12 +14,12 @@ export async function insertAuditLog(params: {
   userAgent?: string | null;
   metadata?: Record<string, unknown>;
 }): Promise<void> {
-  await query(
+  await executeSql(
     `INSERT INTO audit_logs (
-       user_id, requester_hash, subject_id, action, resource_type, resource_id,
-       outcome, ip_hash, user_agent, metadata
+       requester_hash, subject_id, action, resource_type, resource_id,
+       outcome, ip_hash, user_agent, metadata_json, created_at
      )
-     VALUES (NULL, $1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       params.requesterHash ?? null,
       params.subjectId ?? null,
@@ -30,6 +30,7 @@ export async function insertAuditLog(params: {
       params.ipHash ?? null,
       params.userAgent ?? null,
       JSON.stringify(params.metadata ?? {}),
+      new Date().toISOString(),
     ]
   );
 }
@@ -38,17 +39,7 @@ export async function listAuditLogs(params: {
   requesterHash: string;
   limit?: number;
 }): Promise<AuditLogItem[]> {
-  const res = await query<{
-    id: string;
-    subject_id: string | null;
-    dni_last4: string | null;
-    action: string;
-    resource_type: string;
-    resource_id: string | null;
-    outcome: "SUCCESS" | "DENIED" | "RATE_LIMITED" | "ERROR";
-    metadata: Record<string, unknown>;
-    created_at: Date;
-  }>(
+  const res = await executeSql(
     `SELECT
        a.id,
        a.subject_id,
@@ -57,27 +48,36 @@ export async function listAuditLogs(params: {
        a.resource_type,
        a.resource_id,
        a.outcome,
-       a.metadata,
+       a.metadata_json,
        a.created_at
      FROM audit_logs a
      LEFT JOIN credit_subjects s ON s.id = a.subject_id
-     WHERE a.requester_hash = $1
+     WHERE a.requester_hash = ?
      ORDER BY a.created_at DESC
-     LIMIT $2`,
+     LIMIT ?`,
     [params.requesterHash, params.limit ?? 50]
   );
 
-  return res.rows.map((r) => ({
-    id: Number(r.id),
-    userId: null,
-    userEmail: "Consulta directa DNI",
-    subjectId: r.subject_id,
-    dniMasked: r.dni_last4 ? maskDni(r.dni_last4) : null,
-    action: r.action,
-    resourceType: r.resource_type,
-    resourceId: r.resource_id,
-    outcome: r.outcome,
-    metadata: r.metadata ?? {},
-    createdAt: r.created_at.toISOString(),
-  }));
+  return res.rows.map((r) => {
+    let metadata: Record<string, unknown> = {};
+    if (typeof r.metadata_json === "string") {
+      try {
+        metadata = JSON.parse(r.metadata_json) as Record<string, unknown>;
+      } catch {
+        metadata = {};
+      }
+    }
+
+    return {
+      id: Number(r.id ?? 0),
+      subjectId: r.subject_id ? String(r.subject_id) : null,
+      dniMasked: r.dni_last4 ? maskDni(String(r.dni_last4)) : null,
+      action: String(r.action ?? ""),
+      resourceType: String(r.resource_type ?? ""),
+      resourceId: r.resource_id ? String(r.resource_id) : null,
+      outcome: String(r.outcome ?? "SUCCESS") as AuditLogItem["outcome"],
+      metadata,
+      createdAt: String(r.created_at ?? ""),
+    };
+  });
 }

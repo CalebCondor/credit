@@ -1,66 +1,68 @@
 import "server-only";
-import { Pool, type PoolClient, type QueryResult, type QueryResultRow } from "pg";
+import {
+  createClient,
+  type Client,
+  type InArgs,
+  type ResultSet,
+  type Transaction,
+} from "@libsql/client";
 import { serverEnv } from "./env";
 
 export class DatabaseNotConfiguredError extends Error {
   constructor() {
     super(
-      "PostgreSQL no está configurado. Define DATABASE_URL en .env.local y ejecuta `npm run db:migrate`."
+      "Turso (libSQL) no está configurado. Define TURSO_DATABASE_URL y TURSO_AUTH_TOKEN en .env.local y ejecuta `npm run db:migrate`."
     );
     this.name = "DatabaseNotConfiguredError";
   }
 }
 
 declare global {
-  var __creditPgPool: Pool | undefined;
+  var __creditTursoClient: Client | undefined;
 }
 
 export function isDatabaseConfigured(): boolean {
-  return Boolean(serverEnv.databaseUrl);
+  return Boolean(serverEnv.tursoDatabaseUrl);
 }
 
-export function getPool(): Pool {
-  const connectionString = serverEnv.databaseUrl;
-  if (!connectionString) {
+export function getDbClient(): Client {
+  const url = serverEnv.tursoDatabaseUrl;
+  if (!url) {
     throw new DatabaseNotConfiguredError();
   }
 
-  if (!globalThis.__creditPgPool) {
-    globalThis.__creditPgPool = new Pool({
-      connectionString,
-      ssl: serverEnv.databaseSsl ? { rejectUnauthorized: false } : undefined,
-      max: 15,
-      idleTimeoutMillis: 30_000,
-      connectionTimeoutMillis: 10_000,
+  if (!globalThis.__creditTursoClient) {
+    globalThis.__creditTursoClient = createClient({
+      url,
+      authToken: serverEnv.tursoAuthToken ?? undefined,
     });
   }
 
-  return globalThis.__creditPgPool;
+  return globalThis.__creditTursoClient;
 }
 
-export async function query<T extends QueryResultRow = QueryResultRow>(
+export async function executeSql(
   sql: string,
-  params: unknown[] = []
-): Promise<QueryResult<T>> {
-  const pool = getPool();
-  return pool.query<T>(sql, params);
+  args: InArgs = []
+): Promise<ResultSet> {
+  const client = getDbClient();
+  return client.execute({ sql, args });
 }
 
 export async function withTransaction<T>(
-  callback: (client: PoolClient) => Promise<T>
+  callback: (tx: Transaction) => Promise<T>
 ): Promise<T> {
-  const pool = getPool();
-  const client = await pool.connect();
+  const client = getDbClient();
+  const tx = await client.transaction("write");
   try {
-    await client.query("BEGIN");
-    const result = await callback(client);
-    await client.query("COMMIT");
+    const result = await callback(tx);
+    await tx.commit();
     return result;
   } catch (error) {
-    await client.query("ROLLBACK");
+    await tx.rollback().catch(() => undefined);
     throw error;
   } finally {
-    client.release();
+    tx.close();
   }
 }
 
@@ -75,29 +77,26 @@ export async function checkDatabaseHealth(): Promise<{
       configured: false,
       connected: false,
       migrated: false,
-      error: "DATABASE_URL no definida en el entorno.",
+      error: "TURSO_DATABASE_URL no definida en el entorno.",
     };
   }
 
   try {
-    await query("SELECT 1");
-    const migRes = await query<{ exists: boolean }>(`
-      SELECT EXISTS (
-        SELECT FROM information_schema.tables
-        WHERE table_schema = 'public' AND table_name = 'credit_subjects'
-      ) AS exists
-    `);
+    await executeSql("SELECT 1 AS ok");
+    const migRes = await executeSql(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'credit_subjects' LIMIT 1"
+    );
     return {
       configured: true,
       connected: true,
-      migrated: Boolean(migRes.rows[0]?.exists),
+      migrated: migRes.rows.length > 0,
     };
   } catch (error) {
     return {
       configured: true,
       connected: false,
       migrated: false,
-      error: error instanceof Error ? error.message : "Error de conexión a PostgreSQL",
+      error: error instanceof Error ? error.message : "Error de conexión a Turso",
     };
   }
 }

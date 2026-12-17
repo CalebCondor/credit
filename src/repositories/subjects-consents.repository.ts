@@ -1,6 +1,7 @@
 import "server-only";
+import crypto from "node:crypto";
 import { decryptSensitive, encryptSensitive, hmacDni } from "@/lib/crypto";
-import { query } from "@/lib/db";
+import { executeSql } from "@/lib/db";
 import { maskDni } from "@/lib/format";
 
 export interface CreditSubjectEntity {
@@ -26,12 +27,32 @@ export interface ActiveConsentEntity {
   revokedAt: string | null;
 }
 
+function asString(val: unknown): string {
+  return typeof val === "string" ? val : String(val ?? "");
+}
+
+function asNullableString(val: unknown): string | null {
+  return val === null || val === undefined ? null : String(val);
+}
+
+function parseJsonStringArray(raw: unknown): string[] {
+  if (typeof raw !== "string") return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.map(String) : [];
+  } catch {
+    return [];
+  }
+}
+
 export async function upsertCreditSubject(params: {
   dni: string;
   fullName?: string | null;
   sbsCode?: string | null;
   identityVerifiedSource?: string | null;
 }): Promise<CreditSubjectEntity> {
+  const id = crypto.randomUUID();
+  const nowIso = new Date().toISOString();
   const dniHash = hmacDni(params.dni);
   const dniEncrypted = encryptSensitive(params.dni);
   const dniLast4 = params.dni.slice(-4);
@@ -40,51 +61,51 @@ export async function upsertCreditSubject(params: {
   const sbsCodeEncrypted = params.sbsCode
     ? encryptSensitive(params.sbsCode.trim())
     : null;
+  const verifiedSource = params.identityVerifiedSource ?? null;
+  const verifiedAt = verifiedSource ? nowIso : null;
 
-  const res = await query<{
-    id: string;
-    dni_last4: string;
-    full_name_encrypted: string | null;
-    sbs_code_encrypted: string | null;
-    identity_verified_source: string | null;
-    identity_verified_at: Date | null;
-  }>(
+  const res = await executeSql(
     `INSERT INTO credit_subjects (
-       dni_hmac, dni_encrypted, dni_last4, full_name_encrypted,
-       sbs_code_encrypted, identity_verified_source, identity_verified_at
+       id, dni_hmac, dni_encrypted, dni_last4, full_name_encrypted,
+       sbs_code_encrypted, identity_verified_source, identity_verified_at,
+       created_at, updated_at
      )
-     VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN $6 IS NOT NULL THEN NOW() ELSE NULL END)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (dni_hmac)
      DO UPDATE SET
-       full_name_encrypted = COALESCE(EXCLUDED.full_name_encrypted, credit_subjects.full_name_encrypted),
-       sbs_code_encrypted = COALESCE(EXCLUDED.sbs_code_encrypted, credit_subjects.sbs_code_encrypted),
-       identity_verified_source = COALESCE(EXCLUDED.identity_verified_source, credit_subjects.identity_verified_source),
-       identity_verified_at = COALESCE(EXCLUDED.identity_verified_at, credit_subjects.identity_verified_at),
-       updated_at = NOW()
+       full_name_encrypted = COALESCE(excluded.full_name_encrypted, credit_subjects.full_name_encrypted),
+       sbs_code_encrypted = COALESCE(excluded.sbs_code_encrypted, credit_subjects.sbs_code_encrypted),
+       identity_verified_source = COALESCE(excluded.identity_verified_source, credit_subjects.identity_verified_source),
+       identity_verified_at = COALESCE(excluded.identity_verified_at, credit_subjects.identity_verified_at),
+       updated_at = excluded.updated_at
      RETURNING id, dni_last4, full_name_encrypted, sbs_code_encrypted, identity_verified_source, identity_verified_at`,
     [
+      id,
       dniHash,
       dniEncrypted,
       dniLast4,
       fullNameEncrypted,
       sbsCodeEncrypted,
-      params.identityVerifiedSource ?? null,
+      verifiedSource,
+      verifiedAt,
+      nowIso,
+      nowIso,
     ]
   );
 
   const row = res.rows[0];
+  const rowLast4 = asString(row.dni_last4);
+  const fullNameEnc = asNullableString(row.full_name_encrypted);
+  const sbsCodeEnc = asNullableString(row.sbs_code_encrypted);
+
   return {
-    id: row.id,
-    dniMasked: maskDni(row.dni_last4),
-    dniLast4: row.dni_last4,
-    fullName: row.full_name_encrypted
-      ? decryptSensitive(row.full_name_encrypted)
-      : null,
-    sbsCode: row.sbs_code_encrypted
-      ? decryptSensitive(row.sbs_code_encrypted)
-      : null,
-    identityVerifiedSource: row.identity_verified_source,
-    identityVerifiedAt: row.identity_verified_at?.toISOString() ?? null,
+    id: asString(row.id),
+    dniMasked: maskDni(rowLast4),
+    dniLast4: rowLast4,
+    fullName: fullNameEnc ? decryptSensitive(fullNameEnc) : null,
+    sbsCode: sbsCodeEnc ? decryptSensitive(sbsCodeEnc) : null,
+    identityVerifiedSource: asNullableString(row.identity_verified_source),
+    identityVerifiedAt: asNullableString(row.identity_verified_at),
   };
 }
 
@@ -92,17 +113,10 @@ export async function findSubjectByDni(
   dni: string
 ): Promise<CreditSubjectEntity | null> {
   const dniHash = hmacDni(dni);
-  const res = await query<{
-    id: string;
-    dni_last4: string;
-    full_name_encrypted: string | null;
-    sbs_code_encrypted: string | null;
-    identity_verified_source: string | null;
-    identity_verified_at: Date | null;
-  }>(
+  const res = await executeSql(
     `SELECT id, dni_last4, full_name_encrypted, sbs_code_encrypted, identity_verified_source, identity_verified_at
      FROM credit_subjects
-     WHERE dni_hmac = $1
+     WHERE dni_hmac = ?
      LIMIT 1`,
     [dniHash]
   );
@@ -110,18 +124,18 @@ export async function findSubjectByDni(
   const row = res.rows[0];
   if (!row) return null;
 
+  const rowLast4 = asString(row.dni_last4);
+  const fullNameEnc = asNullableString(row.full_name_encrypted);
+  const sbsCodeEnc = asNullableString(row.sbs_code_encrypted);
+
   return {
-    id: row.id,
-    dniMasked: maskDni(row.dni_last4),
-    dniLast4: row.dni_last4,
-    fullName: row.full_name_encrypted
-      ? decryptSensitive(row.full_name_encrypted)
-      : null,
-    sbsCode: row.sbs_code_encrypted
-      ? decryptSensitive(row.sbs_code_encrypted)
-      : null,
-    identityVerifiedSource: row.identity_verified_source,
-    identityVerifiedAt: row.identity_verified_at?.toISOString() ?? null,
+    id: asString(row.id),
+    dniMasked: maskDni(rowLast4),
+    dniLast4: rowLast4,
+    fullName: fullNameEnc ? decryptSensitive(fullNameEnc) : null,
+    sbsCode: sbsCodeEnc ? decryptSensitive(sbsCodeEnc) : null,
+    identityVerifiedSource: asNullableString(row.identity_verified_source),
+    identityVerifiedAt: asNullableString(row.identity_verified_at),
   };
 }
 
@@ -137,53 +151,45 @@ export async function createConsent(params: {
   userAgent: string;
   expiresAt: Date;
 }): Promise<ActiveConsentEntity> {
+  const id = crypto.randomUUID();
+  const grantedAt = new Date().toISOString();
+  const expiresAt = params.expiresAt.toISOString();
   const holderEncrypted = encryptSensitive(params.holderFullName.trim());
-  const res = await query<{
-    id: string;
-    subject_id: string;
-    requester_hash: string;
-    holder_full_name_encrypted: string;
-    purpose: string;
-    scope: string[];
-    consent_version: string;
-    granted_at: Date;
-    expires_at: Date;
-    revoked_at: Date | null;
-  }>(
+
+  await executeSql(
     `INSERT INTO consents (
-       subject_id, requested_by_user_id, requester_hash, holder_full_name_encrypted,
-       purpose, scope, consent_version, legal_text_hash,
-       accepted_terms, ip_hash, user_agent, expires_at
+       id, subject_id, requester_hash, holder_full_name_encrypted,
+       purpose, scope_json, consent_version, legal_text_hash,
+       accepted_terms, ip_hash, user_agent, granted_at, expires_at
      )
-     VALUES ($1, NULL, $2, $3, $4, $5, $6, $7, TRUE, $8, $9, $10)
-     RETURNING id, subject_id, requester_hash, holder_full_name_encrypted,
-               purpose, scope, consent_version, granted_at, expires_at, revoked_at`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
     [
+      id,
       params.subjectId,
       params.requesterHash,
       holderEncrypted,
       params.purpose,
-      params.scope,
+      JSON.stringify(params.scope),
       params.consentVersion,
       params.legalTextHash,
       params.ipHash,
       params.userAgent,
-      params.expiresAt.toISOString(),
+      grantedAt,
+      expiresAt,
     ]
   );
 
-  const row = res.rows[0];
   return {
-    id: row.id,
-    subjectId: row.subject_id,
-    requesterHash: row.requester_hash,
-    holderFullName: decryptSensitive(row.holder_full_name_encrypted),
-    purpose: row.purpose,
-    scope: row.scope,
-    consentVersion: row.consent_version,
-    grantedAt: row.granted_at.toISOString(),
-    expiresAt: row.expires_at.toISOString(),
-    revokedAt: row.revoked_at?.toISOString() ?? null,
+    id,
+    subjectId: params.subjectId,
+    requesterHash: params.requesterHash,
+    holderFullName: params.holderFullName.trim(),
+    purpose: params.purpose,
+    scope: params.scope,
+    consentVersion: params.consentVersion,
+    grantedAt,
+    expiresAt,
+    revokedAt: null,
   };
 }
 
@@ -192,90 +198,70 @@ export async function findValidConsentById(params: {
   subjectId: string;
   requesterHash: string;
 }): Promise<ActiveConsentEntity | null> {
-  const res = await query<{
-    id: string;
-    subject_id: string;
-    requester_hash: string;
-    holder_full_name_encrypted: string;
-    purpose: string;
-    scope: string[];
-    consent_version: string;
-    granted_at: Date;
-    expires_at: Date;
-    revoked_at: Date | null;
-  }>(
+  const nowIso = new Date().toISOString();
+  const res = await executeSql(
     `SELECT id, subject_id, requester_hash, holder_full_name_encrypted,
-            purpose, scope, consent_version, granted_at, expires_at, revoked_at
+            purpose, scope_json, consent_version, granted_at, expires_at, revoked_at
      FROM consents
-     WHERE id = $1
-       AND subject_id = $2
-       AND requester_hash = $3
+     WHERE id = ?
+       AND subject_id = ?
+       AND requester_hash = ?
        AND revoked_at IS NULL
-       AND expires_at > NOW()
+       AND expires_at > ?
      LIMIT 1`,
-    [params.consentId, params.subjectId, params.requesterHash]
+    [params.consentId, params.subjectId, params.requesterHash, nowIso]
   );
 
   const row = res.rows[0];
   if (!row) return null;
 
   return {
-    id: row.id,
-    subjectId: row.subject_id,
-    requesterHash: row.requester_hash,
-    holderFullName: decryptSensitive(row.holder_full_name_encrypted),
-    purpose: row.purpose,
-    scope: row.scope,
-    consentVersion: row.consent_version,
-    grantedAt: row.granted_at.toISOString(),
-    expiresAt: row.expires_at.toISOString(),
-    revokedAt: row.revoked_at?.toISOString() ?? null,
+    id: asString(row.id),
+    subjectId: asString(row.subject_id),
+    requesterHash: asString(row.requester_hash),
+    holderFullName: decryptSensitive(asString(row.holder_full_name_encrypted)),
+    purpose: asString(row.purpose),
+    scope: parseJsonStringArray(row.scope_json),
+    consentVersion: asString(row.consent_version),
+    grantedAt: asString(row.granted_at),
+    expiresAt: asString(row.expires_at),
+    revokedAt: asNullableString(row.revoked_at),
   };
 }
 
 export async function listConsentsForRequester(
   requesterHash: string
 ): Promise<Array<ActiveConsentEntity & { dniMasked: string; isExpired: boolean }>> {
-  const res = await query<{
-    id: string;
-    subject_id: string;
-    requester_hash: string;
-    holder_full_name_encrypted: string;
-    purpose: string;
-    scope: string[];
-    consent_version: string;
-    granted_at: Date;
-    expires_at: Date;
-    revoked_at: Date | null;
-    dni_last4: string;
-    is_expired: boolean;
-  }>(
+  const nowIso = new Date().toISOString();
+  const res = await executeSql(
     `SELECT c.id, c.subject_id, c.requester_hash, c.holder_full_name_encrypted,
-            c.purpose, c.scope, c.consent_version, c.granted_at, c.expires_at, c.revoked_at,
-            s.dni_last4,
-            (c.expires_at <= NOW()) AS is_expired
+            c.purpose, c.scope_json, c.consent_version, c.granted_at, c.expires_at, c.revoked_at,
+            s.dni_last4
      FROM consents c
      INNER JOIN credit_subjects s ON s.id = c.subject_id
-     WHERE c.requester_hash = $1
+     WHERE c.requester_hash = ?
      ORDER BY c.granted_at DESC
      LIMIT 50`,
     [requesterHash]
   );
 
-  return res.rows.map((row) => ({
-    id: row.id,
-    subjectId: row.subject_id,
-    requesterHash: row.requester_hash,
-    holderFullName: decryptSensitive(row.holder_full_name_encrypted),
-    purpose: row.purpose,
-    scope: row.scope,
-    consentVersion: row.consent_version,
-    grantedAt: row.granted_at.toISOString(),
-    expiresAt: row.expires_at.toISOString(),
-    revokedAt: row.revoked_at?.toISOString() ?? null,
-    dniMasked: maskDni(row.dni_last4),
-    isExpired: row.is_expired,
-  }));
+  return res.rows.map((row) => {
+    const expiresAt = asString(row.expires_at);
+    return {
+      id: asString(row.id),
+      subjectId: asString(row.subject_id),
+      requesterHash: asString(row.requester_hash),
+      holderFullName: decryptSensitive(asString(row.holder_full_name_encrypted)),
+      purpose: asString(row.purpose),
+      scope: parseJsonStringArray(row.scope_json),
+      consentVersion: asString(row.consent_version),
+      grantedAt: asString(row.granted_at),
+      expiresAt,
+      revokedAt: asNullableString(row.revoked_at),
+      dniMasked: maskDni(asString(row.dni_last4)),
+      isExpired: expiresAt <= nowIso,
+    };
+  });
 }
 
 export async function revokeConsent(params: {
@@ -283,13 +269,18 @@ export async function revokeConsent(params: {
   requesterHash: string;
   reason: string;
 }): Promise<boolean> {
-  const res = await query(
+  const res = await executeSql(
     `UPDATE consents
-     SET revoked_at = NOW(), revocation_reason = $3
-     WHERE id = $1
-       AND requester_hash = $2
+     SET revoked_at = ?, revocation_reason = ?
+     WHERE id = ?
+       AND requester_hash = ?
        AND revoked_at IS NULL`,
-    [params.consentId, params.requesterHash, params.reason]
+    [
+      new Date().toISOString(),
+      params.reason,
+      params.consentId,
+      params.requesterHash,
+    ]
   );
-  return (res.rowCount ?? 0) > 0;
+  return res.rowsAffected > 0;
 }

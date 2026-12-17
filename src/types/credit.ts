@@ -1,4 +1,21 @@
-export type UserRole = "USER" | "ANALYST" | "ADMIN";
+export type DocumentSourceType =
+  | "SBS"
+  | "EQUIFAX_INFOCORP"
+  | "SENTINEL"
+  | "BANK_STATEMENT"
+  | "LOAN_CARD_REPORT"
+  | "OTHER_FINANCIAL";
+
+export type ExtractionMethod =
+  | "PDF_TEXT"
+  | "IMAGE_OCR"
+  | "COPIED_TEXT"
+  | "MANUAL_FORM";
+
+export type DniMatchStatus =
+  | "MATCHED"
+  | "NOT_FOUND_IN_DOC"
+  | "DECLARED_MANUAL";
 
 export type SbsClassification =
   | "NORMAL"
@@ -8,23 +25,14 @@ export type SbsClassification =
   | "PERDIDA"
   | "SIN_CALIFICACION";
 
-export type CreditHealthBand =
-  | "EXCELENTE"
-  | "BUENA"
-  | "MODERADA"
-  | "RIESGO_ALTO"
-  | "CRITICA"
-  | "SIN_DATOS";
-
-export type DataOrigin = "OFFICIAL" | "PRIVATE" | "HISTORICAL";
-
 export type ObligationStatus =
   | "VIGENTE"
   | "VENCIDO"
   | "REFINANCIADO"
   | "JUDICIAL"
   | "CASTIGADO"
-  | "CANCELADO";
+  | "CANCELADO"
+  | "NO_DETERMINADO";
 
 export type PaymentStatus =
   | "PUNTUAL"
@@ -34,97 +42,85 @@ export type PaymentStatus =
   | "CANCELADO"
   | "SIN_REPORTE";
 
-export type ProviderCode =
-  | "SBS_OFFICIAL"
-  | "EQUIFAX_INFOCORP"
-  | "SENTINEL_EXPERIAN"
-  | "XCHANGE_CCL"
-  | "RENIEC_IDENTITY"
-  | "TITULAR_SBS_PDF"
-  | "TITULAR_JSON_REPORT";
-
-export type ProviderStatus =
-  | "SUCCESS"
-  | "NOT_CONFIGURED"
-  | "ERROR"
-  | "NO_DATA"
-  | "UNAUTHORIZED";
-
-export type QueryMode = "LIVE_ADAPTERS" | "TITULAR_INGESTION" | "HYBRID";
-
-export type CreditQueryStatus =
-  | "COMPLETED"
-  | "PARTIAL"
-  | "NO_CONFIGURED_PROVIDERS"
-  | "FAILED";
-
-export interface AuthenticatedUser {
-  id: string;
-  email: string;
-  fullName: string;
-  role: UserRole;
-}
-
-export interface ProviderMetadata {
-  code: ProviderCode;
-  name: string;
-  shortName: string;
-  category: "PUBLIC_REGULATOR" | "CEPIR_PRIVATE" | "IDENTITY_KYC" | "TITULAR_DOCUMENT";
-  dataOrigin: DataOrigin;
-  configured: boolean;
-  accessModel: string;
-  legalBasis: string;
-  requiredEnvVars: string[];
-  notes: string;
-}
-
-export interface PaymentHistoryEntryInput {
+export interface PaymentHistoryEntry {
   period: string; // YYYY-MM
   sbsClassification: SbsClassification;
-  daysOverdue: number;
+  daysOverdue: number | null;
   balance: number;
   paymentStatus: PaymentStatus;
+  sourceLabel?: string;
 }
 
-export interface ProviderObligationInput {
+export interface ExtractedObligationInput {
   entityName: string;
   creditType: string;
   currency: "PEN" | "USD";
   originalAmount: number | null;
   currentBalance: number;
-  overdueAmount: number;
+  overdueAmount: number | null;
   monthlyInstallment: number | null;
   status: ObligationStatus;
   contractedAt: string | null; // YYYY-MM-DD
   dueAt: string | null; // YYYY-MM-DD
-  daysOverdue: number;
+  daysOverdue: number | null;
   sbsClassification: SbsClassification;
   providerRatingRaw: string | null;
   providerScaleRaw: string | null;
-  accountReference?: string | null;
-  paymentHistory?: PaymentHistoryEntryInput[];
+  accountReference: string | null;
+  sourceReference: string;
+  paymentHistory: PaymentHistoryEntry[];
 }
 
-export interface ProviderSnapshotResult {
-  providerCode: ProviderCode;
-  providerName: string;
-  dataOrigin: DataOrigin;
-  status: ProviderStatus;
-  reportPeriod: string;
+export interface ImportedDocumentRecord {
+  id: string;
+  subjectId: string;
+  consentId: string;
+  fileName: string;
+  mimeType: string;
+  fileSizeBytes: number;
+  fileSha256: string;
+  extractionMethod: ExtractionMethod;
+  sourceType: DocumentSourceType;
+  sourceLabel: string;
+  documentIssuedAt: string | null;
   sourceUpdatedAt: string | null;
+  reportPeriod: string;
+  dniMatchStatus: DniMatchStatus;
   providerScaleLabel: string | null;
   providerScoreRaw: string | null;
   providerRatingRaw: string | null;
-  holderFullName?: string | null;
-  sbsCode?: string | null;
-  availableCreditLines: number;
-  obligations: ProviderObligationInput[];
-  rawPayload?: Record<string, unknown> | null;
-  errorMessage?: string | null;
+  availableCreditLines: number | null;
+  obligationsCount: number;
+  createdAt: string;
+}
+
+export interface DocumentObligationRecord extends ExtractedObligationInput {
+  id: string;
+  documentId: string;
+  subjectId: string;
+  entityCanonicalCode: string;
+  createdAt: string;
+}
+
+export interface ImportedDocumentWithObligations
+  extends ImportedDocumentRecord {
+  obligations: DocumentObligationRecord[];
+}
+
+export interface ObligationProvenanceRef {
+  documentId: string;
+  fileName: string;
+  sourceType: DocumentSourceType;
+  sourceLabel: string;
+  reportPeriod: string;
+  documentIssuedAt: string | null;
+  sourceReference: string;
+  reportedBalance: number;
+  reportedStatus: ObligationStatus;
+  reportedRating: string | null;
 }
 
 export interface ConsolidatedObligation {
-  id?: string;
   dedupKey: string;
   entityCanonicalCode: string;
   entityName: string;
@@ -132,96 +128,60 @@ export interface ConsolidatedObligation {
   currency: "PEN" | "USD";
   originalAmount: number | null;
   currentBalance: number;
-  overdueAmount: number;
+  overdueAmount: number | null;
   monthlyInstallment: number | null;
   status: ObligationStatus;
   contractedAt: string | null;
   dueAt: string | null;
-  daysOverdue: number;
+  daysOverdue: number | null;
   sbsClassification: SbsClassification;
   providerRatingRaw: string | null;
   providerScaleRaw: string | null;
-  primaryProviderCode: ProviderCode;
-  contributingProviders: ProviderCode[];
-  dataOrigin: DataOrigin;
+  primarySourceType: DocumentSourceType;
+  primarySourceLabel: string;
+  primaryDocumentDate: string | null;
+  primaryReference: string;
+  provenance: ObligationProvenanceRef[];
+  paymentHistory: PaymentHistoryEntry[];
+}
+
+export interface ProviderRatingCard {
+  documentId: string;
+  sourceType: DocumentSourceType;
+  sourceLabel: string;
+  fileName: string;
+  reportPeriod: string;
+  documentIssuedAt: string | null;
   sourceUpdatedAt: string | null;
-  paymentHistory: Array<
-    PaymentHistoryEntryInput & { sourceProviderCode: ProviderCode }
-  >;
+  providerScaleLabel: string | null;
+  providerScoreRaw: string | null;
+  providerRatingRaw: string | null;
+  worstSbsInDocument: SbsClassification;
+  obligationsCount: number;
 }
 
 export interface ReportDiscrepancy {
-  id?: string;
   dedupKey: string;
   entityName: string;
-  fieldName: string;
-  severity: "LOW" | "MEDIUM" | "HIGH";
-  providerACode: ProviderCode;
-  providerAValue: string;
-  providerBCode: ProviderCode;
-  providerBValue: string;
+  fieldName: "current_balance" | "sbs_classification" | "status";
+  severity: "MEDIUM" | "HIGH";
+  sourceALabel: string;
+  sourceADate: string | null;
+  sourceAValue: string;
+  sourceBLabel: string;
+  sourceBDate: string | null;
+  sourceBValue: string;
   resolutionNote: string;
-}
-
-export interface ConsolidatedReportSummary {
-  id: string;
-  queryId: string;
-  subjectId: string;
-  dniMasked: string;
-  holderFullName: string | null;
-  reportPeriod: string;
-  currency: string;
-  totalDebt: number;
-  overdueDebt: number;
-  refinancedDebt: number;
-  availableCreditLines: number;
-  entitiesCount: number;
-  activeCreditsCount: number;
-  closedCreditsCount: number;
-  maxDaysOverdue: number;
-  worstSbsClassification: SbsClassification;
-  healthScore: number;
-  healthBand: CreditHealthBand;
-  deduplicatedCount: number;
-  discrepanciesCount: number;
-  lastSourceUpdate: string | null;
-  generatedAt: string;
-}
-
-export interface ConsolidatedReportDetail extends ConsolidatedReportSummary {
-  queryStatus: CreditQueryStatus;
-  queryMode: QueryMode;
-  summaryMessage: string | null;
-  snapshots: Array<{
-    id: string;
-    providerCode: ProviderCode;
-    providerName: string;
-    dataOrigin: DataOrigin;
-    status: ProviderStatus;
-    providerScaleLabel: string | null;
-    providerScoreRaw: string | null;
-    providerRatingRaw: string | null;
-    sourceUpdatedAt: string | null;
-    errorMessage: string | null;
-  }>;
-  obligations: ConsolidatedObligation[];
-  discrepancies: ReportDiscrepancy[];
-  alerts: Array<{
-    severity: "INFO" | "WARNING" | "CRITICAL";
-    title: string;
-    description: string;
-  }>;
 }
 
 export interface PeriodEvolutionPoint {
   reportPeriod: string;
   totalDebt: number;
   overdueDebt: number;
-  refinancedDebt: number;
   activeCreditsCount: number;
   closedCreditsCount: number;
-  healthScore: number;
-  worstSbsClassification: SbsClassification;
+  undeterminedCreditsCount: number;
+  documentsCount: number;
 }
 
 export interface PeriodComparison {
@@ -231,29 +191,41 @@ export interface PeriodComparison {
   totalDebtDeltaPct: number | null;
   overdueDebtDelta: number;
   activeCreditsDelta: number;
-  healthScoreDelta: number;
 }
 
-export interface CreditQueryListItem {
-  id: string;
-  reportId: string | null;
+export interface PersonalDashboardBundle {
   subjectId: string;
   dniMasked: string;
   holderFullName: string | null;
-  reportPeriod: string;
-  queryMode: QueryMode;
-  status: CreditQueryStatus;
-  providersRequested: string[];
-  providersSucceeded: string[];
-  providersUnconfigured: string[];
-  summaryMessage: string | null;
-  executedAt: string;
+  documentsCount: number;
+  latestReportPeriod: string | null;
+  currency: "PEN";
+  totalDebt: number;
+  overdueDebt: number;
+  refinancedDebt: number;
+  availableCreditLines: number | null;
+  entitiesCount: number;
+  activeCreditsCount: number;
+  closedCreditsCount: number;
+  undeterminedCreditsCount: number;
+  maxDaysOverdue: number | null;
+  worstSbsClassification: SbsClassification;
+  deduplicatedCount: number;
+  obligations: ConsolidatedObligation[];
+  providerRatings: ProviderRatingCard[];
+  discrepancies: ReportDiscrepancy[];
+  evolution: PeriodEvolutionPoint[];
+  comparison: PeriodComparison | null;
+  documents: ImportedDocumentRecord[];
+  alerts: Array<{
+    severity: "INFO" | "WARNING" | "CRITICAL";
+    title: string;
+    description: string;
+  }>;
 }
 
 export interface AuditLogItem {
   id: number;
-  userId: string | null;
-  userEmail: string | null;
   subjectId: string | null;
   dniMasked: string | null;
   action: string;

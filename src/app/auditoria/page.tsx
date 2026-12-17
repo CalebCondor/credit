@@ -31,26 +31,23 @@ export default async function AuditoriaPage() {
 
         <div>
           <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-            Cumplimiento Ley N.° 29733 y Registro de Auditoría
+            Privacidad (Ley N.° 29733) y Registro de Auditoría
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Gestión de tus consentimientos expresos, revocación ARCO y bitácora inmutable de accesos.
+            Control de tus autorizaciones de procesamiento, revocación ARCO y bitácora de documentos importados o eliminados.
           </p>
         </div>
 
         <section className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
           <div className="p-5 border-b border-slate-100">
             <h2 className="text-sm font-semibold text-slate-900">
-              Autorizaciones Registradas ({consents.length})
+              Declaraciones de Titularidad ({consents.length})
             </h2>
-            <p className="text-xs text-slate-500">
-              Cada consentimiento almacena hash del texto legal, vigencia temporal y revocación auditable.
-            </p>
           </div>
 
           {consents.length === 0 ? (
             <div className="p-8 text-center text-xs text-slate-500">
-              No hay consentimientos registrados todavía.
+              No hay autorizaciones registradas todavía.
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -58,7 +55,7 @@ export default async function AuditoriaPage() {
                 <thead className="bg-slate-50 text-slate-600">
                   <tr>
                     <th className="px-4 py-3 text-left font-semibold">Titular / DNI</th>
-                    <th className="px-4 py-3 text-left font-semibold">Finalidad y alcance</th>
+                    <th className="px-4 py-3 text-left font-semibold">Finalidad</th>
                     <th className="px-4 py-3 text-left font-semibold">Otorgado / Expira</th>
                     <th className="px-4 py-3 text-left font-semibold">Estado</th>
                     <th className="px-4 py-3 text-right font-semibold">Derechos ARCO</th>
@@ -77,11 +74,8 @@ export default async function AuditoriaPage() {
                             DNI {c.dniMasked}
                           </p>
                         </td>
-                        <td className="px-4 py-3 max-w-xs">
-                          <p className="text-slate-800">{c.purpose}</p>
-                          <p className="text-[11px] text-slate-500 mt-0.5">
-                            {c.scope.join(", ")}
-                          </p>
+                        <td className="px-4 py-3 max-w-xs text-slate-700">
+                          {c.purpose}
                         </td>
                         <td className="px-4 py-3 text-slate-600 whitespace-nowrap">
                           <p>{formatDateTimePE(c.grantedAt)}</p>
@@ -113,13 +107,13 @@ export default async function AuditoriaPage() {
                               <input
                                 type="hidden"
                                 name="reason"
-                                value="Revocación de consentimiento solicitada (Derechos ARCO – Ley 29733)"
+                                value="Revocación solicitada por el titular (Derechos ARCO – Ley 29733)"
                               />
                               <button
                                 type="submit"
-                                className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1 text-[11px] font-semibold text-rose-800 hover:bg-rose-100 transition-colors cursor-pointer"
+                                className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1 text-[11px] font-semibold text-rose-800 hover:bg-rose-100 cursor-pointer"
                               >
-                                Revocar consentimiento
+                                Revocar
                               </button>
                             </form>
                           ) : (
@@ -140,14 +134,11 @@ export default async function AuditoriaPage() {
             <h2 className="text-sm font-semibold text-slate-900">
               Bitácora de Auditoría ({auditLogs.length} eventos recientes)
             </h2>
-            <p className="text-xs text-slate-500">
-              Registra consultas, consentimientos, límites anti-barrido de DNIs y revocaciones.
-            </p>
           </div>
 
           {auditLogs.length === 0 ? (
             <div className="p-8 text-center text-xs text-slate-500">
-              Sin eventos de auditoría registrados.
+              Sin eventos registrados.
             </div>
           ) : (
             <div className="overflow-x-auto">

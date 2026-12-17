@@ -1,5 +1,5 @@
 import "server-only";
-import { query } from "./db";
+import { executeSql } from "./db";
 
 export interface RateLimitResult {
   allowed: boolean;
@@ -9,8 +9,7 @@ export interface RateLimitResult {
 }
 
 /**
- * Rate limiting atómico sobre PostgreSQL para evitar barridos masivos de DNI
- * o ataques de fuerza bruta, sin requerir servicios externos adicionales.
+ * Rate limiting atómico sobre Turso (libSQL) para evitar barridos masivos de DNI.
  */
 export async function consumeRateLimit(params: {
   bucketKey: string;
@@ -21,29 +20,31 @@ export async function consumeRateLimit(params: {
   const now = new Date();
   const windowMs = windowSeconds * 1000;
   const windowStart = new Date(Math.floor(now.getTime() / windowMs) * windowMs);
+  const windowStartIso = windowStart.toISOString();
+  const nowIso = now.toISOString();
   const resetAt = new Date(windowStart.getTime() + windowMs);
 
-  const res = await query<{ request_count: number; window_start: Date }>(
+  const res = await executeSql(
     `
     INSERT INTO rate_limit_buckets (bucket_key, window_start, request_count, updated_at)
-    VALUES ($1, $2, 1, NOW())
+    VALUES (?, ?, 1, ?)
     ON CONFLICT (bucket_key)
     DO UPDATE SET
       request_count = CASE
-        WHEN rate_limit_buckets.window_start < $2 THEN 1
+        WHEN rate_limit_buckets.window_start < excluded.window_start THEN 1
         ELSE rate_limit_buckets.request_count + 1
       END,
       window_start = CASE
-        WHEN rate_limit_buckets.window_start < $2 THEN $2
+        WHEN rate_limit_buckets.window_start < excluded.window_start THEN excluded.window_start
         ELSE rate_limit_buckets.window_start
       END,
-      updated_at = NOW()
-    RETURNING request_count, window_start
+      updated_at = excluded.updated_at
+    RETURNING request_count
     `,
-    [bucketKey, windowStart.toISOString()]
+    [bucketKey, windowStartIso, nowIso]
   );
 
-  const count = res.rows[0]?.request_count ?? 1;
+  const count = Number(res.rows[0]?.request_count ?? 1);
   const allowed = count <= limit;
   const remaining = Math.max(0, limit - count);
 

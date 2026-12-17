@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { ensureVisitorContext, getVisitorContext } from "@/lib/visitor";
 import { listConsentsForRequester } from "@/repositories/subjects-consents.repository";
 import { grantConsentSchema } from "@/schemas/credit.schema";
-import { grantTitularConsent } from "@/services/credit-query.service";
+import { grantPersonalConsent } from "@/services/personal-credit.service";
 
 export async function GET() {
   const visitor = await getVisitorContext();
@@ -34,7 +34,7 @@ export async function POST(request: NextRequest) {
 
   try {
     const visitor = await ensureVisitorContext();
-    const result = await grantTitularConsent(visitor, parsed.data);
+    const result = await grantPersonalConsent(visitor, parsed.data);
     return NextResponse.json(
       {
         consentId: result.consent.id,

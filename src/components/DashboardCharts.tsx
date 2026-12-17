@@ -27,6 +27,7 @@ interface DashboardChartsProps {
   evolution: PeriodEvolutionPoint[];
   activeCreditsCount: number;
   closedCreditsCount: number;
+  undeterminedCreditsCount: number;
 }
 
 const ENTITY_COLORS = [
@@ -44,8 +45,8 @@ export function DashboardCharts({
   evolution,
   activeCreditsCount,
   closedCreditsCount,
+  undeterminedCreditsCount,
 }: DashboardChartsProps) {
-  // 1. Distribución de deuda consolidada por entidad financiera
   const entityMap = new Map<string, number>();
   for (const ob of obligations) {
     if (ob.status === "CANCELADO") continue;
@@ -57,12 +58,10 @@ export function DashboardCharts({
   const entityData = Array.from(entityMap.entries())
     .map(([name, balance]) => ({
       name: name.length > 22 ? `${name.slice(0, 20)}…` : name,
-      fullName: name,
       balance: Math.round(balance * 100) / 100,
     }))
     .sort((a, b) => b.balance - a.balance);
 
-  // 2. Distribución por clasificación SBS (Res. 11356-2008)
   const sbsOrder: SbsClassification[] = [
     "NORMAL",
     "CPP",
@@ -87,27 +86,30 @@ export function DashboardCharts({
     }))
     .filter((d) => d.balance > 0);
 
-  // 3. Créditos activos vs. cancelados
   const statusPieData = [
-    { name: "Créditos activos", value: activeCreditsCount, color: "#0f172a" },
-    { name: "Créditos cancelados", value: closedCreditsCount, color: "#10b981" },
+    { name: "Activos", value: activeCreditsCount, color: "#0f172a" },
+    { name: "Cancelados", value: closedCreditsCount, color: "#10b981" },
+    {
+      name: "No determinado",
+      value: undeterminedCreditsCount,
+      color: "#94a3b8",
+    },
   ].filter((item) => item.value > 0);
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-      {/* Distribución por entidad */}
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
         <div className="mb-4">
           <h3 className="text-sm font-semibold text-slate-900">
-            Distribución de deuda por entidad financiera
+            Deudas consolidadas por entidad financiera
           </h3>
           <p className="text-xs text-slate-500">
-            Saldos vigentes deduplicados expresados en soles (PEN)
+            Saldos deduplicados según tus documentos importados (PEN)
           </p>
         </div>
 
         {entityData.length === 0 ? (
-          <EmptyChartState message="Sin obligaciones activas registradas en este periodo." />
+          <EmptyChartState message="Sin obligaciones con saldo pendiente en tus documentos." />
         ) : (
           <div className="h-72 w-full">
             <ResponsiveContainer width="100%" height="100%">
@@ -120,12 +122,14 @@ export function DashboardCharts({
                 <XAxis
                   type="number"
                   tick={{ fontSize: 11, fill: "#475569" }}
-                  tickFormatter={(val: number) => `S/ ${val.toLocaleString("es-PE")}`}
+                  tickFormatter={(val: number) =>
+                    `S/ ${val.toLocaleString("es-PE")}`
+                  }
                 />
                 <YAxis
                   type="category"
                   dataKey="name"
-                  width={130}
+                  width={135}
                   tick={{ fontSize: 11, fill: "#334155" }}
                 />
                 <Tooltip
@@ -153,19 +157,18 @@ export function DashboardCharts({
         )}
       </div>
 
-      {/* Evolución histórica de obligaciones */}
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
         <div className="mb-4">
           <h3 className="text-sm font-semibold text-slate-900">
-            Evolución histórica de obligaciones
+            Evolución histórica por periodo
           </h3>
           <p className="text-xs text-slate-500">
-            Comparativa mensual de deuda total consolidada vs. deuda vencida
+            Deuda total consolidada vs. deuda vencida según los periodos de tus reportes
           </p>
         </div>
 
         {evolution.length === 0 ? (
-          <EmptyChartState message="Aún no existen periodos históricos suficientes para graficar tendencia." />
+          <EmptyChartState message="Importa reportes de distintos meses para ver tu evolución histórica." />
         ) : (
           <div className="h-72 w-full">
             <ResponsiveContainer width="100%" height="100%">
@@ -180,7 +183,9 @@ export function DashboardCharts({
                 />
                 <YAxis
                   tick={{ fontSize: 11, fill: "#475569" }}
-                  tickFormatter={(val: number) => `S/ ${val.toLocaleString("es-PE")}`}
+                  tickFormatter={(val: number) =>
+                    `S/ ${val.toLocaleString("es-PE")}`
+                  }
                 />
                 <Tooltip
                   formatter={(value, name) => [
@@ -221,19 +226,18 @@ export function DashboardCharts({
         )}
       </div>
 
-      {/* Distribución por clasificación oficial SBS */}
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
         <div className="mb-4">
           <h3 className="text-sm font-semibold text-slate-900">
-            Exposición por clasificación oficial SBS
+            Exposición por calificación crediticia SBS
           </h3>
           <p className="text-xs text-slate-500">
-            Categorías Res. SBS N.° 11356-2008: Normal, CPP, Deficiente, Dudoso y Pérdida
+            Solo incluye obligaciones cuya calificación fue informada en tus documentos
           </p>
         </div>
 
         {sbsChartData.length === 0 ? (
-          <EmptyChartState message="Sin saldos clasificados en este informe." />
+          <EmptyChartState message="Ningún documento importado informó clasificación SBS explícita." />
         ) : (
           <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
@@ -245,7 +249,9 @@ export function DashboardCharts({
                 <XAxis dataKey="name" tick={{ fontSize: 11, fill: "#334155" }} />
                 <YAxis
                   tick={{ fontSize: 11, fill: "#475569" }}
-                  tickFormatter={(val: number) => `S/ ${val.toLocaleString("es-PE")}`}
+                  tickFormatter={(val: number) =>
+                    `S/ ${val.toLocaleString("es-PE")}`
+                  }
                 />
                 <Tooltip
                   formatter={(value) => [
@@ -269,19 +275,18 @@ export function DashboardCharts({
         )}
       </div>
 
-      {/* Créditos activos vs cancelados */}
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
         <div className="mb-4">
           <h3 className="text-sm font-semibold text-slate-900">
-            Créditos activos vs. cancelados
+            Estado de obligaciones (sin suposiciones)
           </h3>
           <p className="text-xs text-slate-500">
-            Proporción de obligaciones vigentes frente a créditos históricos cancelados
+            Activos, cancelados y registros cuyo estado no consta en el documento
           </p>
         </div>
 
         {statusPieData.length === 0 ? (
-          <EmptyChartState message="Sin créditos registrados para comparar estado." />
+          <EmptyChartState message="Sin obligaciones consolidadas." />
         ) : (
           <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">

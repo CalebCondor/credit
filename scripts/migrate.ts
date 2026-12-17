@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { Pool } from "pg";
+import { createClient } from "@libsql/client";
 
 function loadEnvFile(filename: string) {
   const fullPath = path.resolve(process.cwd(), filename);
@@ -29,18 +29,19 @@ async function main() {
   loadEnvFile(".env.local");
   loadEnvFile(".env");
 
-  const connectionString = process.env.DATABASE_URL;
-  if (!connectionString) {
+  const url = process.env.TURSO_DATABASE_URL?.trim();
+  const authToken = process.env.TURSO_AUTH_TOKEN?.trim();
+
+  if (!url) {
     console.error(
-      "ERROR: DATABASE_URL no está configurada. Defínela en .env.local antes de ejecutar migraciones."
+      "ERROR: TURSO_DATABASE_URL no está configurada. Defínela en .env.local antes de ejecutar migraciones."
     );
     process.exit(1);
   }
 
-  const sslEnabled = process.env.DATABASE_SSL === "true";
-  const pool = new Pool({
-    connectionString,
-    ssl: sslEnabled ? { rejectUnauthorized: false } : undefined,
+  const client = createClient({
+    url,
+    authToken: authToken || undefined,
   });
 
   const migrationsDir = path.resolve(process.cwd(), "db/migrations");
@@ -49,19 +50,20 @@ async function main() {
     .filter((file) => file.endsWith(".sql"))
     .sort();
 
-  const client = await pool.connect();
   try {
-    await client.query(`
+    await client.execute(`
       CREATE TABLE IF NOT EXISTS schema_migrations (
         version TEXT PRIMARY KEY,
-        applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-      );
+        applied_at TEXT NOT NULL
+      )
     `);
 
-    const applied = await client.query<{ version: string }>(
+    const applied = await client.execute(
       "SELECT version FROM schema_migrations"
     );
-    const appliedSet = new Set(applied.rows.map((r) => r.version));
+    const appliedSet = new Set(
+      applied.rows.map((r) => String(r.version ?? ""))
+    );
 
     for (const file of files) {
       if (appliedSet.has(file)) {
@@ -70,28 +72,20 @@ async function main() {
       }
 
       const sql = fs.readFileSync(path.join(migrationsDir, file), "utf8");
-      console.log(`[apply] Ejecutando migración ${file}...`);
-      await client.query("BEGIN");
-      try {
-        await client.query(sql);
-        await client.query(
-          "INSERT INTO schema_migrations (version) VALUES ($1) ON CONFLICT (version) DO NOTHING",
-          [file]
-        );
-        await client.query("COMMIT");
-        console.log(`[ok] ${file} aplicada correctamente.`);
-      } catch (err) {
-        await client.query("ROLLBACK");
-        throw err;
-      }
+      console.log(`[apply] Ejecutando migración ${file} en Turso...`);
+      await client.executeMultiple(sql);
+      await client.execute({
+        sql: "INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (?, ?)",
+        args: [file, new Date().toISOString()],
+      });
+      console.log(`[ok] ${file} aplicada correctamente.`);
     }
   } finally {
-    client.release();
-    await pool.end();
+    client.close();
   }
 }
 
 main().catch((error) => {
-  console.error("Error aplicando migraciones:", error);
+  console.error("Error aplicando migraciones en Turso:", error);
   process.exit(1);
 });

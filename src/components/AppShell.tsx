@@ -1,10 +1,9 @@
 import Link from "next/link";
 import {
   ClipboardCheck,
-  Database,
-  History,
+  Files,
+  FileUp,
   LayoutDashboard,
-  SearchCheck,
   ShieldCheck,
 } from "lucide-react";
 
@@ -14,11 +13,10 @@ interface AppShellProps {
 }
 
 const NAV_ITEMS = [
-  { href: "/", label: "Consultar DNI", icon: SearchCheck },
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/historial", label: "Historial", icon: History },
-  { href: "/proveedores", label: "Fuentes y APIs", icon: Database },
-  { href: "/auditoria", label: "Ley 29733 y Auditoría", icon: ClipboardCheck },
+  { href: "/", label: "Importar Documentos", icon: FileUp },
+  { href: "/dashboard", label: "Mi Historial", icon: LayoutDashboard },
+  { href: "/documentos", label: "Documentos", icon: Files },
+  { href: "/auditoria", label: "Privacidad y Auditoría", icon: ClipboardCheck },
 ];
 
 export function AppShell({ activePath, children }: AppShellProps) {
@@ -33,10 +31,10 @@ export function AppShell({ activePath, children }: AppShellProps) {
               </div>
               <div className="leading-tight">
                 <span className="font-semibold text-slate-900 tracking-tight block text-sm">
-                  CréditoPE
+                  CréditoPE Personal
                 </span>
                 <span className="text-[11px] text-slate-500 block">
-                  Historial Crediticio por DNI · Perú
+                  Consolidador de Reportes Propios · Perú
                 </span>
               </div>
             </Link>
@@ -46,7 +44,7 @@ export function AppShell({ activePath, children }: AppShellProps) {
                 const Icon = item.icon;
                 const isActive =
                   item.href === "/"
-                    ? activePath === "/" || activePath === "/consultar"
+                    ? activePath === "/"
                     : activePath === item.href ||
                       activePath.startsWith(`${item.href}/`);
                 return (
@@ -68,7 +66,7 @@ export function AppShell({ activePath, children }: AppShellProps) {
           </div>
 
           <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-semibold text-emerald-800">
-            Consulta directa sin cuenta · Ley N.° 29733
+            Uso personal · Sin APIs externas · Ley N.° 29733
           </span>
         </div>
 
@@ -77,7 +75,7 @@ export function AppShell({ activePath, children }: AppShellProps) {
             const Icon = item.icon;
             const isActive =
               item.href === "/"
-                ? activePath === "/" || activePath === "/consultar"
+                ? activePath === "/"
                 : activePath === item.href ||
                   activePath.startsWith(`${item.href}/`);
             return (
@@ -105,9 +103,9 @@ export function AppShell({ activePath, children }: AppShellProps) {
       <footer className="border-t border-slate-200 bg-white py-4">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
           <span>
-            Cumplimiento Ley N.° 29733 (LPDP) · Ley N.° 27489 (CEPIR) · Res. SBS N.° 11356-2008
+            Solo documentos propios del titular · Cumplimiento Ley N.° 29733 · Res. SBS N.° 11356-2008
           </span>
-          <span>Cifrado AES-256-GCM en reposo · Sin scraping ni datos simulados</span>
+          <span>Cifrado AES-256-GCM · Sin scraping, sin APIs B2B ni estimaciones inventadas</span>
         </div>
       </footer>
     </div>

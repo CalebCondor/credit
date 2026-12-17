@@ -21,10 +21,10 @@ export function SetupBanner({ dbHealth }: SetupBannerProps) {
         <div className="space-y-2 text-sm">
           <p className="font-semibold">
             {!dbHealth.configured
-              ? "PostgreSQL pendiente de configuración (DATABASE_URL)"
+              ? "Base de datos Turso pendiente de configuración (TURSO_DATABASE_URL)"
               : !dbHealth.connected
-                ? "No se pudo conectar con PostgreSQL"
-                : "Esquema SQL pendiente de migración"}
+                ? "No se pudo conectar con Turso (libSQL)"
+                : "Esquema SQL pendiente de migración en Turso"}
           </p>
           {dbHealth.error && (
             <p className="text-xs text-amber-900/90 font-mono">{dbHealth.error}</p>
@@ -35,7 +35,7 @@ export function SetupBanner({ dbHealth }: SetupBannerProps) {
               <span>Pasos de inicialización</span>
             </div>
             <p>1. cp .env.example .env.local</p>
-            <p>2. Define DATABASE_URL y claves criptográficas en .env.local</p>
+            <p>2. Define TURSO_DATABASE_URL, TURSO_AUTH_TOKEN y claves criptográficas</p>
             <p>3. npm run db:migrate</p>
           </div>
         </div>
